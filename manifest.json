@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Extension Permission Risk Triage",
+  "version": "1.0.0",
+  "description": "Analyze Chrome extension manifests and identify potentially risky permissions and configurations.",
+  "author": "SECAPS-cmd",
+  "permissions": [],
+  "action": {
+    "default_title": "Extension Permission Risk Triage",
+    "default_popup": "popup.html"
+  }
+}
