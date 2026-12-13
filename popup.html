@@ -1,0 +1,75 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extension Permission Risk Triage</title>
+
+  <style>
+    body {
+      width: 300px;
+      padding: 20px;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #eef2f6;
+      color: #14202b;
+    }
+
+    h2 {
+      font-size: 19px;
+      margin-top: 0;
+    }
+
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #4f5f6d;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 7px;
+      background: #0b6e8a;
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #084f65;
+    }
+
+    .footer {
+      margin-top: 15px;
+      font-size: 11px;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>Extension Permission Risk Triage</h2>
+
+  <p>
+    Analyze Chrome extension manifests,
+    identify risky permissions and review
+    potential security weaknesses.
+  </p>
+
+  <button id="launch">
+    Launch Security Analyzer
+  </button>
+
+  <p class="footer">
+    SECAPS-cmd | Cybersecurity Tool
+  </p>
+
+  <script src="popup.js"></script>
+
+</body>
+</html>
