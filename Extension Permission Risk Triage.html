@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Extension Permission Risk Triage</title>
+<meta name="claude:search" content="A browser-based triage tool for Chrome extension manifest.json files. Paste a manifest and get a risk score, severity-ranked findings for permissions, host access, CSP and update settings, and next steps for analysts. Everything runs locally in the page. Similar to an extension permission checker or manifest linter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f6;--panel:#ffffff;--ink:#14202b;--muted:#4f5f6d;--line:#cbd6df;--accent:#0b6e8a;--accent-ink:#ffffff;
+  --crit:#b3261e;--high:#b8531a;--med:#7d6200;--low:#2e7d4f;
+  --crit-bg:#fbe9e7;--high-bg:#fdeee3;--med-bg:#fbf3d6;--low-bg:#e6f3ec;--code-bg:#f6f9fb;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1820;--panel:#15232d;--ink:#e2ebf2;--muted:#9db0bf;--line:#2b3d4a;--accent:#4cb8d6;--accent-ink:#06222c;
+    --crit:#ff8a80;--high:#ffab76;--med:#ecc94b;--low:#7fd1a1;
+    --crit-bg:#3a1a18;--high-bg:#3a2415;--med-bg:#33290b;--low-bg:#12301f;--code-bg:#101c24;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1820;--panel:#15232d;--ink:#e2ebf2;--muted:#9db0bf;--line:#2b3d4a;--accent:#4cb8d6;--accent-ink:#06222c;
+  --crit:#ff8a80;--high:#ffab76;--med:#ecc94b;--low:#7fd1a1;
+  --crit-bg:#3a1a18;--high-bg:#3a2415;--med-bg:#33290b;--low-bg:#12301f;--code-bg:#101c24;color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;font-size:16px}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 18px 48px}
+h1{font-family:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;font-size:clamp(1.8rem,4.5vw,2.6rem);line-height:1.1;margin:0 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);max-width:62ch;margin:0 0 24px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+@media (min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+label{display:block;font-weight:600;margin-bottom:8px}
+textarea{width:100%;min-height:340px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;line-height:1.5;color:var(--ink);background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:12px}
+textarea:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+button{font:inherit;font-weight:600;border-radius:8px;padding:10px 16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;min-height:44px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.note{color:var(--muted);font-size:.9rem;margin:12px 0 0}
+.err{color:var(--crit);font-weight:600;margin:10px 0 0;min-height:1.4em}
+.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.score .num{font-family:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;font-size:3.4rem;font-weight:700;line-height:1}
+.score .band{font-weight:600;font-size:1.15rem}
+.bar{height:10px;background:var(--code-bg);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:12px 0}
+.bar>i{display:block;height:100%;width:0;background:var(--low)}
+@media (prefers-reduced-motion:no-preference){.bar>i{transition:width .35s ease}}
+h2{font-family:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;font-size:1.2rem;margin:22px 0 10px}
+ul.findings,ul.next{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ul.findings li{border:1px solid var(--line);border-left-width:6px;border-radius:8px;padding:10px 12px;background:var(--panel)}
+ul.findings li .t{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+ul.findings li .p{color:var(--muted);font-weight:500;white-space:nowrap}
+ul.findings li p{margin:4px 0 0;color:var(--muted);font-size:.93rem}
+.critical{border-left-color:var(--crit);background:var(--crit-bg)!important}.high{border-left-color:var(--high);background:var(--high-bg)!important}
+.medium{border-left-color:var(--med);background:var(--med-bg)!important}.low{border-left-color:var(--low);background:var(--low-bg)!important}
+ul.next li{padding-left:22px;position:relative}
+ul.next li::before{content:"";position:absolute;left:4px;top:.62em;width:8px;height:8px;border-radius:2px;background:var(--accent)}
+.empty{color:var(--muted)}
+.foot{margin-top:28px;color:var(--muted);font-size:.88rem;max-width:70ch}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Extension permission risk triage</h1>
+  <p class="lede">Paste a Chrome extension’s manifest.json to see which declared permissions, host access and settings deserve a closer look first. It runs entirely in your browser, and nothing is uploaded.</p>
+  <div class="grid">
+    <section class="panel" aria-label="Input">
+      <label for="m">manifest.json</label>
+      <textarea id="m" spellcheck="false" placeholder="{ &quot;manifest_version&quot;: 3, ... }"></textarea>
+      <div class="row">
+        <button class="primary" id="go" type="button">Analyze manifest</button>
+        <button id="sample" type="button">Load a risky sample</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+      <p class="err" id="err" role="alert"></p>
+      <p class="note">The sample is fictional. Use only manifests you are allowed to review, and never paste client data into shared tools.</p>
+    </section>
+    <section class="panel" aria-live="polite" aria-label="Results">
+      <div id="out"><p class="empty">Results will appear here. Paste a manifest and select Analyze manifest.</p></div>
+    </section>
+  </div>
+  <p class="foot">This is a heuristic triage of what an extension declares, not a malware detector. Many legitimate extensions ask for broad access, and a clean score says nothing about what the code actually does. Use the score to decide where to look first, then review the code and its network behaviour.</p>
+</div>
+<script>
+(function(){
+"use strict";
+var PERMS={
+ debugger:[30,"critical","Can attach a debugger to any tab, so it can read and change page content and bypass protections."],
+ proxy:[25,"critical","Can route browser traffic through a server it controls."],
+ cookies:[20,"high","Can read and write cookies, which can expose session tokens."],
+ webRequestBlocking:[20,"high","Can intercept and rewrite network requests before they complete."],
+ nativeMessaging:[20,"high","Can talk to a program installed on the computer, outside the browser sandbox."],
+ webRequest:[15,"high","Can observe network requests on the sites it has access to."],
+ scripting:[15,"high","Can inject code into pages it has host access to."],
+ clipboardRead:[15,"high","Can read the clipboard, where passwords and wallet addresses often pass through."],
+ management:[15,"high","Can list, disable or change other extensions."],
+ desktopCapture:[15,"high","Can capture the screen."],
+ tabCapture:[15,"high","Can capture tab audio and video."],
+ history:[12,"high","Can read browsing history."],
+ contentSettings:[12,"high","Can change per-site settings such as JavaScript and cookies."],
+ declarativeNetRequestWithHostAccess:[10,"medium","Can redirect or block requests on sites it can access."],
+ declarativeNetRequest:[8,"medium","Can block or redirect requests by rule. Ad blockers use this too."],
+ identity:[8,"medium","Can access the signed-in account’s tokens."],
+ privacy:[8,"medium","Can change browser privacy settings."],
+ downloads:[8,"medium","Can start and manage downloads."],
+ tabs:[8,"medium","Can see the URL and title of open tabs."],
+ webNavigation:[6,"medium","Can watch page navigation."],
+ geolocation:[6,"medium","Can read the device location."],
+ bookmarks:[5,"medium","Can read bookmarks."],
+ topSites:[4,"medium","Can read the most-visited sites."],
+ clipboardWrite:[3,"low","Can write to the clipboard. Swapping copied crypto addresses is a known theft technique."],
+ activeTab:[2,"low","Access is limited to the tab the user activates."]
+};
+var RANK={critical:0,high:1,medium:2,low:3};
+function isBroad(p){return /^(<all_urls>|\*:\/\/\*\/(\*)?|https?:\/\/\*\/(\*)?)$/.test(p);}
+function isHost(p){return typeof p==="string"&&(p.indexOf("://")>-1||p==="<all_urls>");}
+function arr(x){return Array.isArray(x)?x:(x?[x]:[]);}
+function analyze(m){
+  var f=[];
+  function add(level,pts,title,text){f.push({level:level,pts:pts,title:title,text:text});}
+  var perms=arr(m.permissions),hostsA=arr(m.host_permissions);
+  var api=perms.filter(function(p){return !isHost(p);});
+  var hosts=hostsA.concat(perms.filter(isHost));
+  var cmatches=[];
+  arr(m.content_scripts).forEach(function(cs){arr(cs&&cs.matches).forEach(function(x){cmatches.push(x);});});
+  var broad=hosts.some(isBroad)||cmatches.some(isBroad);
+  if(broad){add("critical",25,"Runs on every website","Access to all sites means a bug or a malicious update affects everything the user browses. Check whether the extension’s purpose really needs this.");}
+  if(hosts.some(function(h){return /^file:/.test(h);})){add("high",12,"Can access local files","A file:// host pattern lets the extension read pages opened from disk.");}
+  api.forEach(function(p){if(PERMS[p]){var r=PERMS[p];add(r[1],r[0],"Permission: "+p,r[2]);}});
+  arr(m.optional_permissions).forEach(function(p){if(PERMS[p]){var r=PERMS[p];add(r[1],Math.round(r[0]/2),"Optional permission: "+p,r[2]+" The user must grant it later, so it can be requested after install.");}});
+  arr(m.content_scripts).forEach(function(cs){if(cs&&cs.world==="MAIN"){add("high",10,"Content script runs in the page’s own context","world: MAIN puts the script next to the site’s JavaScript, where it can read and change page data directly.");}});
+  var csp=m.content_security_policy;csp=typeof csp==="string"?csp:JSON.stringify(csp||"");
+  var wasm=/wasm-unsafe-eval/.test(csp);
+  if(/unsafe-eval/.test(csp.replace(/wasm-unsafe-eval/g,""))){add("high",20,"CSP allows eval","unsafe-eval lets the extension run strings as code, which is a common way to hide behaviour.");}
+  if(wasm){add("medium",6,"CSP allows WebAssembly","WebAssembly can hide logic from simple code review. Find and inspect every .wasm file.");}
+  if(/script-src[^;]*https?:\/\//.test(csp)){add("critical",25,"CSP allows scripts from a remote origin","Code loaded from outside the package can change after review.");}
+  if(m.update_url&&!/(clients2\.google\.com|update\.googleapis\.com|chrome\.google\.com)/.test(m.update_url)){add("high",15,"Updates from outside the Chrome Web Store","A custom update_url means new versions do not go through store review.");}
+  if(m.manifest_version===2){add("low",4,"Manifest V2","V2 is deprecated and allows patterns, such as blocking webRequest, that V3 restricts.");}
+  var ec=m.externally_connectable;
+  if(ec&&(arr(ec.matches).some(isBroad)||arr(ec.ids).indexOf("*")>-1)){add("medium",6,"Any website or extension can message it","A broad externally_connectable setting widens the attack surface.");}
+  var war=[];arr(m.web_accessible_resources).forEach(function(w){if(w&&typeof w==="object"){arr(w.matches).forEach(function(x){war.push(x);});}});
+  if(war.some(isBroad)){add("low",4,"Detectable by any website","Resources exposed to all sites let pages fingerprint the extension.");}
+  var strong=api.some(function(p){return ["cookies","scripting","webRequest","webRequestBlocking"].indexOf(p)>-1;});
+  if(broad&&strong){add("critical",15,"Combination: all-site access plus the ability to read or change it","Broad host access together with cookies, scripting or request interception is the pattern behind most session and credential theft.");}
+  if(broad&&wasm){add("medium",6,"Combination: WebAssembly plus all-site access","Inspect the .wasm module for hidden network calls or data handling.");}
+  f.sort(function(a,b){return RANK[a.level]-RANK[b.level]||b.pts-a.pts;});
+  var score=Math.min(100,f.reduce(function(s,x){return s+x.pts;},0));
+  return{findings:f,score:score};
+}
+function band(s){return s<20?["Low","low"]:s<45?["Moderate","medium"]:s<70?["High","high"]:["Critical","critical"];}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
+function render(m,res){
+  var out=document.getElementById("out");out.textContent="";
+  var b=band(res.score);
+  var name=typeof m.name==="string"&&m.name.charAt(0)!=="_"?m.name:"this extension";
+  var sc=el("div","score");sc.appendChild(el("span","num",String(res.score)));
+  var bd=el("span","band",b[0]+" risk (out of 100)");bd.style.color="var(--"+b[1]+")";sc.appendChild(bd);out.appendChild(sc);
+  var bar=el("div","bar");var fill=document.createElement("i");fill.style.background="var(--"+b[1]+")";bar.appendChild(fill);out.appendChild(bar);
+  requestAnimationFrame(function(){fill.style.width=res.score+"%";});
+  out.appendChild(el("p","",res.findings.length+" finding"+(res.findings.length===1?"":"s")+" for “"+name+"”, based only on what the manifest declares."));
+  out.appendChild(el("h2","","Findings, most serious first"));
+  if(!res.findings.length){out.appendChild(el("p","empty","No risky permissions found. Still review the code if the extension handles sensitive data."));}
+  var ul=el("ul","findings");
+  res.findings.forEach(function(x){
+    var li=el("li",x.level);var t=el("div","t");t.appendChild(el("span","",x.title));t.appendChild(el("span","p","+"+x.pts));li.appendChild(t);li.appendChild(el("p","",x.text));ul.appendChild(li);
+  });
+  out.appendChild(ul);
+  out.appendChild(el("h2","","What to check next"));
+  var nx=el("ul","next");
+  ["Compare each permission with what the store listing says the extension does. Anything unexplained is a lead.",
+   "Unpack the package and read the background service worker and content scripts. Look for obfuscation, eval, new Function and dynamic imports.",
+   "Search for fetch calls, WebSocket use and remote configuration. Note every domain it contacts.",
+   "Find any .wasm files and inspect what they import and export.",
+   "Load it in a clean profile with DevTools open and watch network traffic on a test site."].forEach(function(s){nx.appendChild(el("li","",s));});
+  out.appendChild(nx);
+}
+var SAMPLE={name:"Free PDF Helper (sample)",version:"1.0.3",manifest_version:3,
+ permissions:["cookies","scripting","webRequest","clipboardRead","tabs","storage"],
+ host_permissions:["<all_urls>"],
+ content_security_policy:{extension_pages:"script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"},
+ content_scripts:[{matches:["<all_urls>"],js:["c.js"],world:"MAIN",run_at:"document_start"}],
+ externally_connectable:{matches:["*://*/*"]},
+ update_url:"https://updates.example-cdn.net/u.xml",
+ background:{service_worker:"bg.js"}};
+var ta=document.getElementById("m"),err=document.getElementById("err");
+document.getElementById("go").addEventListener("click",function(){
+  err.textContent="";
+  var txt=ta.value.trim();
+  if(!txt){err.textContent="Paste a manifest.json first.";return;}
+  var m;try{m=JSON.parse(txt);}catch(e){err.textContent="That isn’t valid JSON: "+e.message;return;}
+  if(!m||typeof m!=="object"||Array.isArray(m)){err.textContent="The manifest should be a JSON object with keys like name and permissions.";return;}
+  render(m,analyze(m));
+});
+document.getElementById("sample").addEventListener("click",function(){ta.value=JSON.stringify(SAMPLE,null,2);err.textContent="";document.getElementById("go").click();});
+document.getElementById("clear").addEventListener("click",function(){ta.value="";err.textContent="";document.getElementById("out").innerHTML='<p class="empty">Results will appear here. Paste a manifest and select Analyze manifest.</p>';});
+})();
+</script>
+</body>
+</html>
