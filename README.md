@@ -1,7 +1,7 @@
 # Extension-Permission-Risk-Triage
 
-# Extension Permission Risk Triage
-
+[# Extension Permission Risk Triage
+](https://secaps-cmd.github.io/Extension-Permission-Risk-Triage/index.html)
 A browser-based cybersecurity tool designed to assess
 Chrome extension manifests and identify potentially
 risky permissions and configurations.
